@@ -1,0 +1,526 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Relevamiento de tableros eléctricos</title>
+<meta name="claude:search" content="Planilla para relevar tableros eléctricos. Se carga cada tablero con responsable, fecha, sector, número, fotos y comentarios de reparación. Incluye historial de modificaciones, buscador y exportación a Excel.">
+<style>
+:root{--bg:#f3f4f2;--card:#fff;--ink:#1c2126;--soft:#5b646d;--line:#d5d9dd;--acc:#14508c;--accink:#fff;--ok:#1d7a46;--warn:#946200;--bad:#b3261e;--stripe:#f2c200;--suave:#e6eef7}
+@media (prefers-color-scheme:dark){:root{--bg:#14171a;--card:#1d2126;--ink:#e8eaed;--soft:#a2abb4;--line:#353b42;--acc:#7db4ee;--accink:#0c1a28;--ok:#63c78d;--warn:#e5b84b;--bad:#ff8a80;--suave:#263545}}
+:root[data-theme="light"]{--bg:#f3f4f2;--card:#fff;--ink:#1c2126;--soft:#5b646d;--line:#d5d9dd;--acc:#14508c;--accink:#fff;--ok:#1d7a46;--warn:#946200;--bad:#b3261e;--suave:#e6eef7}
+:root[data-theme="dark"]{--bg:#14171a;--card:#1d2126;--ink:#e8eaed;--soft:#a2abb4;--line:#353b42;--acc:#7db4ee;--accink:#0c1a28;--ok:#63c78d;--warn:#e5b84b;--bad:#ff8a80;--suave:#263545}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--ink);font:18px/1.45 system-ui,sans-serif}
+header{border-top:6px solid var(--stripe);background:var(--card);border-bottom:1px solid var(--line);padding:14px 16px}
+h1{font-size:1.25rem;margin:0;max-width:732px;margin-inline:auto}
+main{max-width:760px;margin:0 auto;padding:14px 14px 60px}
+button,input,select,textarea{font:inherit;color:inherit}
+input,select,textarea{width:100%;background:var(--card);border:1px solid var(--line);border-radius:10px;padding:13px;min-height:52px;min-width:0}
+textarea{min-height:100px;resize:vertical}
+button{border:1px solid var(--line);background:var(--card);border-radius:12px;padding:12px 16px;min-height:50px;cursor:pointer}
+button.pri{background:var(--acc);color:var(--accink);border-color:var(--acc);font-weight:600}
+button.bad{color:var(--bad)}
+button:disabled{opacity:.5;cursor:default}
+:focus-visible{outline:3px solid var(--acc);outline-offset:1px}
+@media (prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
+[hidden]{display:none!important}
+</style>
+</head>
+<body>
+<header><h1><span data-i="rayo"></span> Relevamiento de tableros</h1></header>
+<main>
+<style>
+.msg{padding:12px 14px;border-radius:12px;border:2px solid var(--ok);background:var(--card);margin:0 0 12px;font-weight:600}
+.msg.err{border-color:var(--bad);color:var(--bad)}
+.grande{width:100%;min-height:60px;font-size:1.15rem}
+#resumen{display:grid;grid-template-columns:repeat(2,1fr);gap:10px;margin:18px 0}
+#resumen button{text-align:left;background:var(--card);border:2px solid var(--line);padding:12px}
+#resumen strong{display:block;font-size:1.8rem;line-height:1.1}
+#resumen small{color:var(--soft);font-size:.9rem}
+#resumen button[aria-pressed="true"]{border-color:var(--acc);background:var(--suave)}
+.filtros{display:grid;gap:10px;margin-bottom:14px}
+.item{display:flex;gap:14px;width:100%;text-align:left;margin-bottom:10px;align-items:center;padding:12px;border-left:8px solid var(--ok)}
+.item.e-reparar{border-left-color:var(--warn)}.item.e-urgente{border-left-color:var(--bad)}
+.item img,.sinfoto{width:68px;height:68px;object-fit:cover;border-radius:10px;flex:none}
+.sinfoto{display:flex;align-items:center;justify-content:center;background:var(--suave);font-size:1.8rem}
+.item .txt{min-width:0;flex:1;overflow-wrap:anywhere}
+.item strong{font-size:1.08rem}
+.item small{display:block;color:var(--soft);font-size:.92rem}
+.flecha{font-size:1.8rem;color:var(--soft)}
+.tag{display:inline-block;font-size:.9rem;font-weight:700;margin-right:8px}
+.s-ok,.s-reparado{color:var(--ok)}.s-reparar{color:var(--warn)}.s-urgente{color:var(--bad)}
+.vacio{text-align:center;color:var(--soft);padding:20px}
+#exportar{width:100%;margin-top:10px}
+</style>
+<p id="msg" class="msg" role="status">Cargando…</p>
+<section id="lista">
+  <button class="pri grande" id="nuevo" disabled data-i="mas">Cargar tablero nuevo</button>
+  <div id="resumen"></div>
+  <div class="filtros">
+    <div class="busca"><span data-i="lupa"></span><input id="buscar" type="search" placeholder="Buscar un tablero" aria-label="Buscar por nombre, número, sector o responsable"></div>
+    <select id="fEstado" aria-label="Filtrar por estado"><option value="">Mostrar todos</option><option value="ok">Sin novedades</option><option value="reparar">Para reparar</option><option value="urgente">Urgentes</option><option value="reparado">Reparados</option><option value="vencidos">Vencidos</option><option value="viejos">Sin revisar hace 6 meses</option><option value="eliminados">Eliminados</option></select>
+  </div>
+  <div id="items"></div>
+  <button id="general" hidden data-i="doc" style="width:100%;margin-top:10px">Informe general en PDF</button>
+  <button id="exportar" hidden data-i="bajar">Descargar lista para Excel</button>
+  <div class="paso" style="margin-top:14px">
+    <h2>Juntar datos de otros equipos</h2>
+    <p class="ayuda">Lo que cargás queda en este equipo. Para pasarlo a otro, descargá la copia y cargala allá.</p>
+    <div class="botones"><button type="button" id="copia">Descargar copia</button><label class="btn">Cargar una copia<input id="traer" type="file" accept=".json,application/json"></label></div>
+  </div>
+</section>
+
+<style>
+svg.i{width:1.25em;height:1.25em;flex:none;vertical-align:-.25em;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
+[data-i] > svg.i{margin-right:.45em}
+h1 [data-i] svg.i{color:var(--acc)}
+.busca{position:relative}.busca svg.i{margin:0!important}.busca>span{position:absolute;left:14px;top:50%;transform:translateY(-50%);color:var(--soft);display:flex}.busca input{padding-left:46px}
+.opciones button svg.i{display:block;margin:0 auto 4px}
+.paso{background:var(--card);border:1px solid var(--line);border-radius:16px;padding:16px;margin-bottom:14px}
+h2{font-size:1.15rem;margin:0 0 12px;display:flex;align-items:center;gap:10px}
+.num{display:inline-flex;align-items:center;justify-content:center;width:32px;height:32px;border-radius:50%;background:var(--acc);color:var(--accink);font-size:1rem;flex:none}
+.ayuda{color:var(--soft);margin:-4px 0 12px;font-size:.95rem}
+label{display:block;margin-bottom:14px;font-weight:600}
+label input,label textarea{margin-top:6px;font-weight:400}
+.falta{border:3px solid var(--bad)}
+.opciones{display:grid;grid-template-columns:repeat(3,1fr);gap:8px}
+.opciones.dos{grid-template-columns:repeat(2,1fr)}
+.opciones button{padding:10px 4px;border-width:2px;font-weight:600}
+.opciones button[aria-pressed="true"]{color:var(--card);background:var(--c,var(--acc));border-color:var(--c,var(--acc))}
+.punto{margin-bottom:16px}.punto p,.tit{margin:0 0 6px;font-weight:600}
+.botones{display:grid;gap:10px;margin-bottom:12px}
+.btn{position:relative;margin:0;text-align:center;border:2px solid var(--acc);color:var(--acc);border-radius:12px;padding:16px;cursor:pointer}
+.btn input{position:absolute;opacity:0;width:1px;height:1px;left:0;top:0;padding:0;margin:0}
+.btn:focus-within{outline:3px solid var(--acc);outline-offset:2px}
+.fotos{display:grid;grid-template-columns:repeat(auto-fill,minmax(130px,1fr));gap:10px}
+.fotos figure{margin:0}
+.fotos img{width:100%;aspect-ratio:1;object-fit:cover;border-radius:10px;cursor:zoom-in;display:block}
+.fotos button{width:100%;margin-top:6px}
+.acciones{display:grid;grid-template-columns:repeat(auto-fit,minmax(140px,1fr));gap:10px;margin:12px 0}
+#qrBox{text-align:center;border-color:var(--line)}
+.pie{position:sticky;bottom:env(safe-area-inset-bottom,0);background:var(--bg);padding:10px 0;border-top:1px solid var(--line);z-index:2}
+.pie .msg{margin-bottom:8px}
+#borrar{width:100%;margin-top:14px}
+details{margin-top:16px}summary{cursor:pointer;font-weight:700;padding:12px 0}
+.hist{border-left:3px solid var(--line);padding-left:10px;margin-bottom:12px;overflow-wrap:anywhere}
+.hist small{color:var(--soft);display:block}
+.hist ul{margin:4px 0;padding-left:18px}
+#zoom{position:fixed;inset:0;background:#000e;display:flex;align-items:center;justify-content:center;padding:12px;z-index:5;cursor:zoom-out}
+#zoom img{max-width:100%;max-height:100%}
+</style>
+<section id="ficha" hidden>
+  <button type="button" id="volver" data-i="atras">Volver a la lista</button>
+  <div class="acciones" id="acciones" hidden><button type="button" id="pdf" hidden data-i="doc">Informe PDF</button><button type="button" id="verQr" data-i="qr">Código QR</button></div>
+  <div id="qrBox" class="msg" hidden><canvas id="qr" style="max-width:100%;display:block;margin:0 auto 8px"></canvas><button type="button" id="bajarQr" hidden data-i="bajar">Descargar QR</button></div>
+  <form id="form" novalidate style="margin-top:14px">
+    <div class="paso"><h2><span class="num">1</span>Datos del tablero</h2>
+      <label>Nombre del tablero<input id="nombre" maxlength="120" autocomplete="off" placeholder="Ej.: Tablero principal"></label>
+      <label>Número de tablero<input id="numero" maxlength="40" autocomplete="off" placeholder="Ej.: 3"></label>
+      <label>Establecimiento<input id="establecimiento" maxlength="80"></label>
+      <label>Sector<select id="sector"><option value="">Elegir…</option><option>Playa</option><option>GNC</option><option>Tienda</option><option>Depósitos</option><option>Oficinas</option><option>Otros</option></select></label>
+      <label>Ubicación (opcional)<input id="ubicacion" maxlength="120" autocomplete="off"></label>
+      <label>Tu nombre (quién releva)<input id="responsable" maxlength="80" list="personas" autocomplete="off"></label>
+      <label>Fecha<input id="fecha" type="date"></label>
+      <datalist id="personas"></datalist>
+    </div>
+    <div class="paso"><h2><span class="num">2</span>Revisión</h2>
+      <p class="ayuda">Tocá una opción en cada punto.</p>
+      <div id="check"></div>
+    </div>
+    <div class="paso"><h2><span class="num">3</span>Fotos</h2>
+      <p class="ayuda">Son opcionales. Podés cargar hasta 9.</p>
+      <div class="botones"><label class="btn" data-i="camara">Sacar foto<input id="camara" type="file" accept="image/*" capture="environment"></label><label class="btn" data-i="galeria">Elegir de la galería<input id="archivo" type="file" accept="image/*" multiple></label></div>
+      <div class="fotos" id="fotos"></div>
+    </div>
+    <div class="paso"><h2><span class="num">4</span>Resultado</h2>
+      <p class="tit">¿Cómo está el tablero?</p>
+      <select id="estado" hidden><option value="ok">Sin novedades</option><option value="reparar">Hay que reparar</option><option value="urgente">Urgente</option><option value="reparado">Reparado</option></select>
+      <div id="estadoBtn" style="margin-bottom:14px"></div>
+      <label>Comentarios<textarea id="comentario" maxlength="3000" placeholder="Contá qué viste o qué hay que arreglar"></textarea></label>
+    </div>
+    <div class="paso" id="rep" hidden><h2 data-i="llave">Reparación</h2>
+      <p class="ayuda">Completalo a medida que se sepa. Al poner la fecha de cierre queda como reparado.</p>
+      <label>¿Quién lo repara?<input id="repResp" maxlength="80" autocomplete="off"></label>
+      <label>Reparar antes del<input id="repLimite" type="date"></label>
+      <label>Se terminó de reparar el<input id="repCierre" type="date"></label>
+      <p class="tit">Fotos después de reparar</p>
+      <div class="botones"><label class="btn" data-i="camara">Sacar foto<input id="camaraD" type="file" accept="image/*" capture="environment"></label><label class="btn" data-i="galeria">Elegir de la galería<input id="archivoD" type="file" accept="image/*" multiple></label></div>
+      <div class="fotos" id="fotosD"></div>
+    </div>
+    <label id="lQuien" hidden>Tu nombre (quién hace este cambio)<input id="quien" maxlength="80" list="personas" autocomplete="off"></label>
+    <div class="pie"><p id="err" class="msg err" role="alert" hidden></p><button class="pri grande" id="guardar" type="submit" data-i="guardar">Guardar</button></div>
+    <button type="button" class="bad" id="borrar" hidden data-i="tacho">Eliminar este tablero</button>
+  </form>
+  <details id="histBox" hidden><summary>Ver historial de cambios</summary><div id="hist"></div></details>
+</section>
+<div id="zoom" hidden><img alt="Foto ampliada"></div>
+</main>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/qrcode-generator/1.4.4/qrcode.min.js"></script>
+<script>
+// Versión independiente: los datos quedan guardados en este navegador (IndexedDB).
+(()=>{
+const urls={},blobs={},docs={},oyentes=[];
+const nuevoId=()=>Date.now().toString(36)+Math.random().toString(36).slice(2,8);
+const base=new Promise((ok,no)=>{const q=indexedDB.open('relevamiento-tableros',1);
+  q.onupgradeneeded=()=>{q.result.createObjectStore('tableros');q.result.createObjectStore('fotos')};
+  q.onsuccess=()=>ok(q.result);q.onerror=()=>no(q.error)});
+const tx=async(almacen,modo,fn)=>{const d=await base;return new Promise((ok,no)=>{const t=d.transaction(almacen,modo),q=fn(t.objectStore(almacen));t.oncomplete=()=>ok(q.result);t.onerror=t.onabort=()=>no(t.error)})};
+const todo=async a=>{const k=await tx(a,'readonly',s=>s.getAllKeys()),v=await tx(a,'readonly',s=>s.getAll());return k.map((x,i)=>[x,v[i]])};
+const foto=(id,b)=>{blobs[id]=b;urls[id]=URL.createObjectURL(b)};
+const listo=(async()=>{for(const [k,v] of await todo('fotos'))foto(k,v);for(const [k,v] of await todo('tableros'))docs[k]=v;navigator.storage?.persist?.()})();
+const snap=()=>({docs:Object.entries(docs).map(([id,v])=>({id,data:()=>v}))});
+const avisar=()=>oyentes.forEach(f=>f(snap()));
+const ref=id=>({set:async v=>{await tx('tableros','readwrite',s=>s.put(v,id));docs[id]=v;avisar()},get:async()=>({exists:!!docs[id],data:()=>docs[id]})});
+const api={
+  db:{collection:()=>({doc:()=>ref(nuevoId()),onSnapshot:(f,e)=>{listo.then(()=>{oyentes.push(f);f(snap())},e)}}),doc:p=>ref(p.split('/')[1])},
+  assets:{upload:async b=>{const id=nuevoId();await tx('fotos','readwrite',s=>s.put(b,id));foto(id,b);return{id}}},
+  downloads:{save:async({filename,data})=>{const a=document.createElement('a');a.href=URL.createObjectURL(data instanceof Blob?data:new Blob([data]));a.download=filename;document.body.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(a.href),60000)}}
+};
+window.claude={use:async n=>api[n]||null};
+window.fotoUrl=id=>urls[id]||'';
+const aData=b=>new Promise((ok,no)=>{const f=new FileReader();f.onload=()=>ok(f.result);f.onerror=no;f.readAsDataURL(b)});
+window.respaldo={
+  async crear(){await listo;const fotos={};for(const id in blobs)fotos[id]=await aData(blobs[id]);return JSON.stringify({tipo:'tableros',tableros:docs,fotos})},
+  async cargar(texto){
+    await listo;const d=JSON.parse(texto);if(d.tipo!=='tableros')throw new Error('archivo');
+    const ultima=t=>t?.historial?.at(-1)?.ts||0,ok=/^[a-z0-9]+$/i;let n=0;
+    for(const [id,u] of Object.entries(d.fotos||{}))if(ok.test(id)&&!blobs[id]&&String(u).startsWith('data:image/')){
+      const b=await(await fetch(u)).blob();await tx('fotos','readwrite',s=>s.put(b,id));foto(id,b)}
+    for(const [id,t] of Object.entries(d.tableros||{}))if(ok.test(id)&&ultima(t)>ultima(docs[id])){await ref(id).set(t);n++}
+    return n;
+  }
+};
+})();
+</script>
+<script>
+const $=id=>document.getElementById(id);
+const CAMPOS={establecimiento:'Establecimiento',ubicacion:'Ubicación',nombre:'Nombre',numero:'Número',sector:'Sector',responsable:'Responsable',fecha:'Fecha',estado:'Estado',comentario:'Comentario'};
+const ESTADOS={ok:'Sin novedades',reparar:'Requiere reparación',urgente:'Urgente',reparado:'Reparado'};
+const ITEMS=['Estado general del gabinete','Puerta y cerradura','Señalización de riesgo eléctrico','Identificación del tablero','Identificación de circuitos','Tapa / contratapa de protección','Puesta a tierra','Espacios libres debidamente protegidos','Suciedad, humedad o corrosión','Accesibilidad al tablero'];
+const PUNTOS=Object.fromEntries(ITEMS.map((n,i)=>['c_'+i,n]));
+const OBS=Object.fromEntries(ITEMS.map((n,i)=>['o_'+i,'Observación de '+n]));
+const VALORES={'':'Sin revisar',bien:'Bien',obs:'Observado',mal:'Deficiente',na:'No aplica'};
+Object.assign(CAMPOS,PUNTOS,OBS,{repResp:'Quién repara',repLimite:'Fecha límite',repCierre:'Fecha de cierre'});
+let db,assets,downloads,datos=[],actual=null,fotos=[],fotosD=[],ocupado=false,armado=false,listo=false,sucio=false,salir=false;
+
+const el=(t,txt,cls)=>{const e=document.createElement(t);if(txt!=null)e.textContent=txt;if(cls)e.className=cls;return e};
+const TRAZOS={
+rayo:'<path d="M13 2 4 14h7l-1 8 9-12h-7z"/>',mas:'<path d="M12 5v14M5 12h14"/>',
+lupa:'<circle cx="11" cy="11" r="7"/><path d="m20 20-4-4"/>',bajar:'<path d="M12 3v12m-5-5 5 5 5-5M5 21h14"/>',
+atras:'<path d="M19 12H5m7-7-7 7 7 7"/>',doc:'<path d="M6 3h9l4 4v14H6zM14 3v5h5M9 13h7M9 17h7"/>',
+qr:'<path d="M4 4h6v6H4zM14 4h6v6h-6zM4 14h6v6H4zM14 14h3v3h-3zM20 20h.01M20 14h.01M14 20h.01"/>',
+camara:'<path d="M3 8h4l2-3h6l2 3h4v12H3z"/><circle cx="12" cy="13" r="4"/>',
+galeria:'<rect x="3" y="4" width="18" height="16" rx="3"/><circle cx="9" cy="10" r="1.6"/><path d="m21 16-5-5-9 9"/>',
+llave:'<path d="M14.7 6.3a1 1 0 0 0 0 1.4l1.6 1.6a1 1 0 0 0 1.4 0l3.8-3.8a6 6 0 0 1-7.9 7.9l-6.9 6.9a2.1 2.1 0 0 1-3-3l6.9-6.9a6 6 0 0 1 7.9-7.9z"/>',
+guardar:'<path d="M5 3h12l4 4v14H3V3zM8 3v5h8V3M7 21v-8h10v8"/>',tacho:'<path d="M4 7h16M9 7V4h6v3M6 7l1 14h10l1-14M10 11v6M14 11v6"/>',
+bien:'<path d="m5 13 4 4L19 7"/>',mal:'<path d="M6 6l12 12M18 6 6 18"/>',na:'<path d="M6 12h12"/>',
+ok:'<circle cx="12" cy="12" r="9"/><path d="m8 12 3 3 5-6"/>',alerta:'<path d="M12 3 2 20h20zM12 10v4M12 17h.01"/>',
+reloj:'<circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 3"/>',calendario:'<rect x="3" y="5" width="18" height="16" rx="2"/><path d="M3 10h18M8 3v4M16 3v4"/>',
+flecha:'<path d="m9 5 7 7-7 7"/>'};
+function ic(n){const t=document.createElement('template');t.innerHTML='<svg class="i" viewBox="0 0 24 24" aria-hidden="true">'+TRAZOS[n]+'</svg>';return t.content.firstChild}
+const rotulo=(e,n,t)=>{e.textContent=t;e.prepend(ic(n))};
+for(const e of document.querySelectorAll('[data-i]'))e.prepend(ic(e.dataset.i));
+const ICONO={bien:'bien',obs:'alerta',mal:'mal',na:'na',ok:'ok',reparar:'llave',urgente:'alerta',reparado:'bien'};
+const src=id=>window.fotoUrl(id);
+const hoy=()=>{const d=new Date();return new Date(d-d.getTimezoneOffset()*6e4).toISOString().slice(0,10)};
+const fechaAR=f=>f?String(f).split('-').reverse().join('/'):'';
+const guardaLocal=(k,v)=>{try{localStorage.setItem(k,v)}catch{}};
+const leeLocal=k=>{try{return localStorage.getItem(k)||''}catch{return''}};
+function aviso(t,mal){$('msg').textContent=t;$('msg').hidden=!t;$('msg').classList.toggle('err',!!mal)}
+function error(t){$('err').textContent=t;$('err').hidden=!t}
+
+const COLOR={bien:'var(--ok)',obs:'var(--warn)',mal:'var(--bad)',na:'var(--soft)',ok:'var(--ok)',reparar:'var(--warn)',urgente:'var(--bad)',reparado:'var(--ok)'};
+function grupo(sel,opciones,nombre,cls){
+  const g=el('div',null,'opciones'+(cls?' '+cls:''));g.setAttribute('role','group');g.setAttribute('aria-label',nombre);
+  for(const [v,t] of opciones){
+    const b=el('button',t);b.type='button';b.prepend(ic(ICONO[v]));b.dataset.sel=sel.id;b.dataset.v=v;b.style.setProperty('--c',COLOR[v]);
+    b.onclick=()=>{sel.value=sel.id!=='estado'&&sel.value===v?'':v;sel.dispatchEvent(new Event('change'));marcar();sucio=true;error('')};
+    g.append(b);
+  }
+  return g;
+}
+function marcar(){for(const k in PUNTOS){const n=$(k.replace('c_','o_'));if(n)n.hidden=!(['obs','mal'].includes($(k).value)||n.value)}
+  for(const b of document.querySelectorAll('[data-sel]'))b.setAttribute('aria-pressed',$(b.dataset.sel).value===b.dataset.v)}
+for(const [k,n] of Object.entries(PUNTOS)){
+  const caja=el('div',null,'punto'),sel=el('select');sel.id=k;sel.hidden=true;
+  for(const [v,t] of Object.entries(VALORES))sel.add(new Option(t,v));
+  caja.append(el('p',n),sel);$('check').append(caja);
+  caja.append(grupo(sel,[['bien','Bien'],['obs','Observado'],['mal','Deficiente'],['na','No aplica']],n,'dos'));
+  const nota=el('input');nota.id=k.replace('c_','o_');nota.placeholder='¿Qué viste? (opcional)';nota.maxLength=300;nota.setAttribute('aria-label','Observación: '+n);nota.style.marginTop='8px';caja.append(nota);
+}
+$('estadoBtn').append(grupo($('estado'),[...$('estado').options].map(o=>[o.value,o.text]),'Estado','dos'));
+const pendiente=t=>t.estado==='reparar'||t.estado==='urgente';
+const vencido=t=>pendiente(t)&&t.repLimite&&t.repLimite<hoy();
+const malos=t=>Object.keys(PUNTOS).filter(k=>t[k]==='mal').map(k=>PUNTOS[k]);
+function verRep(){
+  $('rep').hidden=!($('estado').value!=='ok'||$('repResp').value||$('repLimite').value||$('repCierre').value||fotosD.length);
+}
+for(const k in PUNTOS)$(k).onchange=()=>{if($(k).value==='mal'&&$('estado').value==='ok')$('estado').value='reparar';verRep();marcar()};
+$('estado').onchange=verRep;
+$('repCierre').onchange=()=>{if($('repCierre').value&&['reparar','urgente'].includes($('estado').value))$('estado').value='reparado';marcar()};
+
+const limiteViejo=()=>{const d=new Date(hoy()+'T12:00:00');d.setMonth(d.getMonth()-6);return d.toISOString().slice(0,10)};
+const viejo=t=>t.fecha&&t.fecha<limiteViejo();
+const FILTROS={vencidos:vencido,viejos:viejo};
+function pintaResumen(){
+  const c=$('resumen'),vivos=datos.filter(t=>!t.eliminado);c.textContent='';
+  for(const [v,n,fn,cls,icono] of [['urgente','Urgentes',t=>t.estado==='urgente','s-urgente','alerta'],['reparar','Para reparar',t=>t.estado==='reparar','s-reparar','llave'],['vencidos','Vencidos',vencido,'s-urgente','reloj'],['viejos','Sin revisar hace 6 meses',viejo,'','calendario']]){
+    const b=el('button'),sel=$('fEstado').value===v;b.type='button';b.setAttribute('aria-pressed',sel);
+    const num=el('strong',vivos.filter(fn).length+' ',cls);num.append(ic(icono));b.append(num,el('small',n));
+    b.onclick=()=>{$('fEstado').value=sel?'':v;pintaLista()};c.append(b);
+  }
+}
+
+function filtrados(){
+  const q=$('buscar').value.trim().toLowerCase(),f=$('fEstado').value;
+  return datos.filter(t=>(f==='eliminados'?t.eliminado:!t.eliminado&&(!f||(FILTROS[f]?FILTROS[f](t):t.estado===f)))&&
+    (!q||[t.nombre,t.numero,t.sector,t.responsable,t.ubicacion].join(' ').toLowerCase().includes(q)))
+    .sort((a,b)=>String(a.sector).localeCompare(b.sector)||String(a.numero).localeCompare(b.numero,'es',{numeric:true}));
+}
+function pintaLista(){
+  pintaResumen();
+  const caja=$('items'),l=filtrados();caja.textContent='';
+  if(listo&&!l.length)caja.append(el('p',datos.length?'No se encontró ningún tablero. Probá con otra palabra o elegí “Mostrar todos”.':'Todavía no hay tableros. Tocá “Cargar tablero nuevo” para empezar.','vacio'));
+  for(const t of l){
+    const b=el('button',null,'item e-'+(['reparar','urgente'].includes(t.estado)?t.estado:'ok'));b.type='button';
+    if(t.fotos?.[0]){const i=el('img');i.src=src(t.fotos[0]);i.alt='';i.loading='lazy';b.append(i)}else {const x=el('span',null,'sinfoto');x.append(ic('rayo'));b.append(x)}
+    const d=el('div',null,'txt');
+    d.append(el('strong',`N° ${t.numero} · ${t.nombre}`),el('small',`${t.sector} · ${t.responsable} · ${fechaAR(t.fecha)}`),el('span',ESTADOS[t.estado]||'','tag s-'+(ESTADOS[t.estado]?t.estado:'ok')));
+    if(vencido(t))d.append(el('span',' · VENCIDO','tag s-urgente'));
+    else if(pendiente(t)&&t.repLimite)d.append(el('small','Reparar antes del '+fechaAR(t.repLimite)));
+    b.append(d,(()=>{const x=el('span',null,'flecha');x.append(ic('flecha'));return x})());b.onclick=()=>abrir(t);caja.append(b);
+  }
+  for(const [id,k] of [['personas','responsable']]){
+    $(id).textContent='';
+    for(const v of new Set(datos.map(t=>t[k]).filter(Boolean))){const o=el('option');o.value=v;$(id).append(o)}
+  }
+}
+
+function pintaFotos(){
+  for(const [lista,caja] of [[fotos,'fotos'],[fotosD,'fotosD']]){
+    const c=$(caja);c.textContent='';
+    lista.forEach((f,n)=>{
+      const fig=el('figure'),i=el('img'),b=el('button','Quitar','bad');
+      i.src=f.id?src(f.id):f.url;i.alt='Foto '+(n+1);i.onclick=()=>{$('zoom').firstChild.src=i.src;$('zoom').hidden=false};
+      b.type='button';b.onclick=()=>{sucio=true;lista.splice(n,1);pintaFotos();verRep()};
+      fig.append(i,b);c.append(fig);
+    });
+  }
+}
+function pintaHistorial(t){
+  $('histBox').hidden=!t;const c=$('hist');c.textContent='';
+  if(!t)return;
+  for(const h of [...(t.historial||[])].reverse()){
+    const d=el('div',null,'hist'),ul=el('ul');
+    d.append(el('strong',h.quien),el('small',new Date(h.ts).toLocaleString('es-AR')));
+    for(const x of h.cambios||[])ul.append(el('li',x));
+    d.append(ul);c.append(d);
+  }
+}
+function abrir(t){
+  actual=t;armado=false;sucio=salir=false;rotulo($('volver'),'atras','Volver a la lista');$('histBox').open=false;
+  for(const x of document.querySelectorAll('.falta'))x.classList.remove('falta');error('');if(assets)aviso('');$('form').reset();
+  for(const k in CAMPOS)$(k).value=t?t[k]??'':'';
+  if(!t){$('establecimiento').value=leeLocal('establecimiento')||'EE.SS_AR, MAR DE AJO';$('fecha').value=hoy();$('estado').value='ok';$('responsable').value=leeLocal('responsable')}
+  fotos=(t?.fotos||[]).map(id=>({id}));fotosD=(t?.fotosD||[]).map(id=>({id}));
+  $('quien').value=leeLocal('responsable');$('lQuien').hidden=!t;
+  $('borrar').hidden=!t;rotulo($('borrar'),t?.eliminado?'atras':'tacho',t?.eliminado?'Restaurar este tablero':'Eliminar este tablero');
+  pintaFotos();pintaHistorial(t);verRep();marcar();
+  $('acciones').hidden=!t||!!t.eliminado;$('qrBox').hidden=true;
+  $('lista').hidden=true;$('ficha').hidden=false;scrollTo(0,0);
+}
+function volver(){try{if(location.hash.startsWith('#t-'))history.replaceState(null,'',location.pathname+location.search)}catch{}
+  $('ficha').hidden=true;$('lista').hidden=false;actual=null;pintaLista()}
+
+async function achicar(file){
+  const url=URL.createObjectURL(file);
+  try{
+    const img=new Image();img.src=url;await img.decode();
+    const k=Math.min(1,1600/Math.max(img.width,img.height)),c=document.createElement('canvas');
+    c.width=Math.round(img.width*k);c.height=Math.round(img.height*k);
+    c.getContext('2d').drawImage(img,0,0,c.width,c.height);
+    return await new Promise((ok,no)=>c.toBlob(b=>b?ok(b):no(),'image/jpeg',.8));
+  }finally{URL.revokeObjectURL(url)}
+}
+const sumar=async e=>{
+  const archivos=[...e.target.files];e.target.value='';ocupado=true;$('guardar').disabled=true;error('');
+  const destino=e.target.id.endsWith('D')?fotosD:fotos;
+  for(const f of archivos){
+    if(destino.length>=9){error('Máximo 9 fotos por tablero.');break}
+    try{const blob=await achicar(f);sucio=true;destino.push({blob,url:URL.createObjectURL(blob)})}
+    catch{error('No se pudo leer una de las fotos. Probá con una imagen JPG o PNG.')}
+    pintaFotos();
+  }
+  ocupado=false;$('guardar').disabled=false;
+};
+for(const k of ['camara','archivo','camaraD','archivoD'])$(k).onchange=sumar;
+
+const corto=(k,v)=>{v=k==='estado'?ESTADOS[v]||v:k in PUNTOS?VALORES[v??'']:['fecha','repLimite','repCierre'].includes(k)?fechaAR(v):v;v=String(v??'');return v?'“'+(v.length>120?v.slice(0,120)+'…':v)+'”':'(vacío)'};
+
+$('form').onsubmit=async e=>{
+  e.preventDefault();if(ocupado)return;
+  const v={};for(const k in CAMPOS)v[k]=$(k).value.trim();
+  const faltan=['nombre','numero','sector','responsable','fecha'].filter(k=>!v[k]).map(k=>CAMPOS[k]);
+  const quien=actual?$('quien').value.trim():v.responsable;
+  if(actual&&!quien)faltan.push('Quién modifica');
+  if(faltan.length){
+    const ids=['nombre','numero','sector','responsable','fecha','quien'].filter(k=>(k!=='quien'||actual)&&!$(k).value.trim());
+    ids.forEach(k=>$(k).classList.add('falta'));$(ids[0])?.scrollIntoView({block:'center'});
+    return error('Falta completar: '+faltan.join(', ')+'.');
+  }
+  const repetido=datos.find(t=>!t.eliminado&&t.id!==actual?.id&&String(t.numero).toLowerCase()===v.numero.toLowerCase()&&String(t.sector).toLowerCase()===v.sector.toLowerCase());
+  if(repetido)return error('Ya existe el tablero N° '+v.numero+' en ese sector.');
+  ocupado=true;$('guardar').disabled=$('borrar').disabled=true;error('');$('guardar').textContent='Guardando…';
+  try{
+    for(const f of [...fotos,...fotosD])if(!f.id&&assets)f.id=(await assets.upload(f.blob)).id;
+    const ids=fotos.map(f=>f.id),idsD=fotosD.map(f=>f.id),ts=Date.now();
+    if(!actual){
+      await db.collection('tableros').doc().set({...v,fotos:ids,fotosD:idsD,eliminado:false,historial:[{ts,quien,cambios:['Alta del tablero con '+(ids.length+idsD.length)+' fotos']}]});
+    }else{
+      const ref=db.doc('tableros/'+actual.id),snap=await ref.get();
+      const base={...(snap.exists?snap.data():actual)},cambios=[];delete base.id;
+      for(const k in CAMPOS)if(v[k]!==String(actual[k]??'')){cambios.push(`${CAMPOS[k]}: ${corto(k,base[k])} → ${corto(k,v[k])}`);base[k]=v[k]}
+      for(const [campo,nuevas,nombre] of [['fotos',ids,'antes'],['fotosD',idsD,'después']]){
+        const antes=actual[campo]||[],mas=nuevas.filter(i=>!antes.includes(i)),menos=antes.filter(i=>!nuevas.includes(i));
+        if(mas.length)cambios.push(`Fotos (${nombre}) agregadas: ${mas.length}`);
+        if(menos.length)cambios.push(`Fotos (${nombre}) quitadas: ${menos.length}`);
+        if(mas.length||menos.length)base[campo]=[...(base[campo]||[]).filter(i=>!menos.includes(i)),...mas];
+      }
+      if(cambios.length){base.historial=[...(base.historial||[]),{ts,quien,cambios}].slice(-150);await ref.set(base)}
+    }
+    guardaLocal('responsable',quien);guardaLocal('establecimiento',v.establecimiento);
+    volver();aviso('Se guardó correctamente');scrollTo(0,0);
+  }catch(err){error('No se pudo guardar ('+(err?.code||err?.message||'error')+'). Los datos siguen en pantalla: revisá la conexión y probá de nuevo.')}
+  ocupado=false;$('guardar').disabled=$('borrar').disabled=false;rotulo($('guardar'),'guardar','Guardar');
+};
+
+$('borrar').onclick=async()=>{
+  const quien=$('quien').value.trim();
+  if(!quien)return error('Completá quién hace la modificación.');
+  const elim=!actual.eliminado;
+  if(elim&&!armado){armado=true;$('borrar').textContent='Tocá de nuevo para eliminar';return}
+  $('borrar').disabled=true;
+  try{
+    const ref=db.doc('tableros/'+actual.id),snap=await ref.get(),base={...(snap.exists?snap.data():actual)};delete base.id;
+    base.eliminado=elim;
+    base.historial=[...(base.historial||[]),{ts:Date.now(),quien,cambios:[elim?'Tablero eliminado':'Tablero restaurado']}].slice(-150);
+    await ref.set(base);volver();aviso(elim?'Eliminado. Podés restaurarlo desde el filtro “Eliminados”.':'Restaurado');
+  }catch(err){error('No se pudo completar ('+(err?.code||'error')+').')}
+  $('borrar').disabled=false;
+};
+
+$('exportar').onclick=async()=>{
+  const q=s=>{s=String(s??'');if(/^[=+\-@\t\r]/.test(s))s="'"+s;return '"'+s.replace(/"/g,'""')+'"'};
+  const filas=[['Número','Nombre','Sector','Responsable','Fecha','Estado','Comentario','Cantidad de fotos','Puntos deficientes','Establecimiento','Ubicación',...ITEMS.flatMap(i=>[i,i+' - Observación']),'Quién repara','Fecha límite','Fecha de cierre','Vencido','Última modificación','Modificado por'],
+    ...filtrados().map(t=>{const u=t.historial?.at(-1);return[t.numero,t.nombre,t.sector,t.responsable,fechaAR(t.fecha),ESTADOS[t.estado],t.comentario,(t.fotos?.length||0)+(t.fotosD?.length||0),malos(t).join(', '),t.establecimiento,t.ubicacion,...ITEMS.flatMap((n,i)=>[VALORES[t['c_'+i]??''],t['o_'+i]]),t.repResp,fechaAR(t.repLimite),fechaAR(t.repCierre),vencido(t)?'Sí':'No',u?new Date(u.ts).toLocaleString('es-AR'):'',u?.quien]})];
+  try{await downloads.save({filename:'tableros '+hoy()+'.csv',data:'\ufeff'+filas.map(f=>f.map(q).join(';')).join('\r\n')})}
+  catch{aviso('No se descargó el archivo.',true)}
+};
+
+const ENLACE=location.href.split('#')[0];
+$('verQr').onclick=()=>{
+  if(!$('qrBox').hidden){$('qrBox').hidden=true;return}
+  if(!window.qrcode)return error('No se pudo cargar el generador de QR. Recargá la página.');
+  const q=qrcode(0,'M');q.addData(ENLACE+'#t-'+actual.id);q.make();
+  const n=q.getModuleCount(),m=8,borde=4*m,lado=n*m+2*borde,c=$('qr');
+  c.width=lado;c.height=lado+44;
+  const g=c.getContext('2d');g.fillStyle='#fff';g.fillRect(0,0,c.width,c.height);g.fillStyle='#000';
+  for(let y=0;y<n;y++)for(let x=0;x<n;x++)if(q.isDark(y,x))g.fillRect(borde+x*m,borde+y*m,m,m);
+  g.textAlign='center';g.font='bold 20px sans-serif';
+  g.fillText('Tablero N° '+actual.numero,lado/2,lado+6,lado-16);g.font='16px sans-serif';g.fillText(actual.sector,lado/2,lado+30,lado-16);
+  $('qrBox').hidden=false;$('bajarQr').hidden=!downloads;
+};
+$('bajarQr').onclick=()=>$('qr').toBlob(async b=>{
+  try{await downloads.save({filename:'QR tablero '+limpio(actual.numero)+'.png',data:b})}catch{error('No se descargó el QR.')}
+});
+const limpio=s=>String(s).replace(/[^\p{L}\p{N} ._-]/gu,'-');
+
+async function fotoPdf(id){
+  const i=new Image();i.src=src(id);await i.decode();
+  const k=Math.min(1,1000/Math.max(i.width,i.height)),c=document.createElement('canvas');
+  c.width=Math.round(i.width*k);c.height=Math.round(i.height*k);c.getContext('2d').drawImage(i,0,0,c.width,c.height);
+  return{data:c.toDataURL('image/jpeg',.75),w:c.width,h:c.height};
+}
+async function hacerPdf(lista,archivo,boton,icono,etiqueta){
+  if(!window.jspdf)return aviso('No se pudo cargar el generador de PDF. Revisá la conexión y recargá.',true),error('No se pudo cargar el generador de PDF.');
+  if(!lista.length)return aviso('No hay tableros para el informe.',true);
+  boton.disabled=true;boton.textContent='Armando PDF…';error('');
+  try{
+    const d=new jspdf.jsPDF();let y=16,fallas=0,primero=true;
+    const lugar=h=>{if(y+h>285){d.addPage();y=16}};
+    const txt=(s,tam=11,negrita=false)=>{d.setFontSize(tam);d.setFont('helvetica',negrita?'bold':'normal');
+      for(const l of d.splitTextToSize(String(s),180)){lugar(tam*.5);d.text(l,15,y);y+=tam*.5}};
+    const titulo=s=>{y+=3;lugar(20);txt(s,13,true);y+=1};
+    for(const t of lista){
+      if(!primero){d.addPage();y=16}primero=false;
+    txt('Informe de tablero eléctrico',16,true);y+=2;
+    for(const k of ['establecimiento','nombre','numero','sector','ubicacion','responsable'])txt(CAMPOS[k]+': '+(t[k]??''));
+    txt('Fecha de relevamiento: '+fechaAR(t.fecha));txt('Estado: '+(ESTADOS[t.estado]||''),11,true);
+    titulo('Checklist');for(const [k,n] of Object.entries(PUNTOS)){const o=t[k.replace('c_','o_')];txt(n+': '+VALORES[t[k]??'']+(o?' - '+o:''))}
+    titulo('Comentarios');txt(t.comentario||'Sin comentarios');
+    if(t.repResp||t.repLimite||t.repCierre){titulo('Reparación');txt('Quién repara: '+(t.repResp||'-'));txt('Fecha límite: '+(fechaAR(t.repLimite)||'-'));txt('Fecha de cierre: '+(fechaAR(t.repCierre)||'-'))}
+    for(const [campo,n] of [['fotos','Fotos del relevamiento'],['fotosD','Fotos después de la reparación']]){
+      const ids=t[campo]||[];if(!ids.length)continue;
+      lugar(100);titulo(n);let col=0;
+      for(const id of ids){
+        let f;try{f=await fotoPdf(id)}catch{fallas++;continue}
+        if(!col)lugar(75);
+        const k=Math.min(87/f.w,70/f.h);d.addImage(f.data,'JPEG',15+col*93,y,f.w*k,f.h*k);
+        if(col)y+=75;col=1-col;
+      }
+      if(col)y+=75;
+    }
+    const u=t.historial?.at(-1);if(u){y+=3;txt('Última modificación: '+u.quien+', '+new Date(u.ts).toLocaleString('es-AR'),9)}
+    }
+    await downloads.save({filename:archivo,data:d.output('blob')});
+    if(fallas)error('El PDF salió sin '+fallas+' foto(s) que no se pudieron leer.');
+  }catch{error('No se descargó el PDF.');aviso('No se descargó el PDF.',true)}
+  finally{boton.disabled=false;rotulo(boton,icono,etiqueta)}
+}
+$('pdf').onclick=()=>hacerPdf([actual],'Tablero '+limpio(actual.numero)+' '+limpio(actual.sector)+'.pdf',$('pdf'),'doc','Informe PDF');
+$('general').onclick=()=>hacerPdf(filtrados(),'Informe general '+hoy()+'.pdf',$('general'),'doc','Informe general en PDF');
+
+function abrirEnlace(){
+  const t=datos.find(x=>'#t-'+x.id===location.hash&&!x.eliminado);
+  if(t&&$('ficha').hidden)abrir(t);
+}
+addEventListener('hashchange',abrirEnlace);
+
+$('copia').onclick=async()=>{
+  try{await downloads.save({filename:'copia tableros '+hoy()+'.json',data:await respaldo.crear()})}catch{aviso('No se pudo crear la copia.',true)}
+};
+$('traer').onchange=async e=>{
+  const f=e.target.files[0];e.target.value='';if(!f)return;
+  try{const n=await respaldo.cargar(await f.text());aviso(n?'Se actualizaron '+n+' tableros':'No había nada nuevo en la copia');scrollTo(0,0)}catch{aviso('Ese archivo no es una copia válida.',true)}
+};
+$('nuevo').onclick=()=>{aviso('');abrir(null)};
+$('volver').onclick=()=>{
+  if(sucio&&!salir){salir=true;$('volver').textContent='No guardaste. Tocá otra vez para salir';return}
+  volver();
+};
+$('form').addEventListener('input',e=>{sucio=true;salir=false;rotulo($('volver'),'atras','Volver a la lista');e.target.classList.remove('falta');error('')});
+$('buscar').oninput=$('fEstado').onchange=pintaLista;
+$('zoom').onclick=()=>$('zoom').hidden=true;
+
+(async()=>{
+  const use=n=>window.claude?.use?window.claude.use(n):Promise.resolve(null);
+  [db,assets]=await Promise.all([use('db'),use('assets')]);
+  use('downloads').then(d=>{downloads=d;$('exportar').hidden=$('pdf').hidden=$('general').hidden=!d});
+  let primera=true;
+  if(!db)return aviso('No se puede acceder a los datos. Abrí esta página desde Claude con tu sesión iniciada.',true);
+  const reloj=setTimeout(()=>aviso('Está tardando en cargar. Revisá la conexión.',true),10000);
+  db.collection('tableros').onSnapshot(s=>{
+    clearTimeout(reloj);listo=true;
+    datos=s.docs.map(d=>({...d.data(),id:d.id}));
+    if($('msg').textContent.startsWith('Cargando')||$('msg').textContent.startsWith('Está'))aviso('');
+    $('nuevo').disabled=!assets;
+    if(!assets)aviso('Podés consultar, pero no tenés permiso para cargar fotos (se necesita permiso de editor).');
+    pintaLista();
+    if(primera&&datos.length){primera=false;abrirEnlace()}
+  },()=>{clearTimeout(reloj);aviso('No se pudieron leer los datos.',true)});
+})();
+</script>
+</body>
+</html>
